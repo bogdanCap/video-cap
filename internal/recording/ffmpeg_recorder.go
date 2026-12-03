@@ -117,7 +117,6 @@ func (r *FFmpegRecorder) startChunk() error {
 		return fmt.Errorf("ffmpeg recorder only required types: %s, %s", camera.CSIType.String(), camera.USBType.String())
 	}
 	
-	
 	/*
 	ffmpeg := exec.Command(
 		"ffmpeg",

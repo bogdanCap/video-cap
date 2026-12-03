@@ -39,10 +39,6 @@ const (
 	//HD (720p): 1280 × 720
 	//Full HD (1080p): 1920 × 1080
 	//QHD / 2K (1440p): 2560 × 1440
-	cameraWidth  = 640
-	cameraHeight = 480
-	//detectionWidth = 640
-	//detectionHeight = 360
 	cameraFPS    = 30
 
 	// Saved video configuration.
@@ -60,8 +56,6 @@ const (
 
 	//cascadePath = "model/haarcascade_frontalface_default.xml"
 	cascadePath = "model/pigo_facefinder"
-
-	//frameBufferSize = 2
 )
 
 var embedMigrations embed.FS
@@ -241,8 +235,8 @@ func main() {
 
 	virtualCamera := virtualcamera.NewFFmpegVirtualCamera(
 		virtualCameraDevice,
-		cameraWidth,
-		cameraHeight,
+		recordingWidth,
+		recordingHeight,
 		cameraFPS,
 	)
 

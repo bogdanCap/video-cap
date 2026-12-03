@@ -131,27 +131,44 @@ func (w *FrameProcessingWorker) ProduceJob(
 			select {
 			case w.previewChan <- frame.Image:
 			default:
-				// Drop preview frame.
+				// 1. Preview: always keep only the newest frame, never block
+				select {
+				case <-w.previewChan: // Drain old frame
+				default:
+				}
+				select {
+				case w.previewChan <- frame.Image: // Push newest frame
+				default:
+				}
 			}
 			w.previewChan <- frame.Image // Always keep the latest frame ready
 
-			
-			//TEST without comment for CSI
-			select {
-			case w.recordingChan <- frame.JPEGBytes:
-			//case <-ctx.Done():
-			//	return
-			default:
-				//TODO in this case video can slow down and if it happend need not to drop frame and delete default logic and return case
-   				 // Drop frame if recording is busy.
+			if len(frame.JPEGBytes) > 0 {
+				//TEST without comment for CSI
+				select {
+				case w.recordingChan <- frame.JPEGBytes:
+				//case <-ctx.Done():
+				//	return
+				default:
+					//TODO in this case video can slow down and if it happend need not to drop frame and delete default logic and return case
+					// Drop frame if recording is busy.
+				}
 			}
+			
 
 			select {
 			case w.faceMotionChan <- frame.Image://frame.JPEGBytes:
 			//case <-ctx.Done():
 			//	return
 			default:
-   				 // Drop frame if motion tracking is busy.
+   				select {
+				case <-w.faceMotionChan: // Drain old frame
+				default:
+				}
+				select {
+				case w.faceMotionChan <- frame.Image: // Push newest frame
+				default:
+				}
 			}
 
 			// Virtual camera has its own channel.
@@ -161,7 +178,14 @@ func (w *FrameProcessingWorker) ProduceJob(
 			select {
 			case w.virtualCameraChan <- frame.JPEGBytes:
 			default:
-				// Drop frame
+				select {
+				case <-w.virtualCameraChan: // Drain old frame
+				default:
+				}
+				select {
+				case w.virtualCameraChan <- frame.JPEGBytes: // Push newest frame
+				default:
+				}
 			}
 		}
 	}
@@ -270,9 +294,9 @@ func (w *FrameProcessingWorker) recordingWorker(
 					}
 
 					//in case when using CSIDualPipeline this goroutines do not need and frame is empty - recording going directly with rpicam-vid
-					if len(frame) == 0 {
-						continue // Skips processing below and moves to the next frame
-					}
+					//if len(frame) == 0 {
+					//	continue // Skips processing below and moves to the next frame
+					//}
 
 					//if move detection is enabled - we need this to stop record if move end
 					//TODO this is stop button and i think this logic do not need here
