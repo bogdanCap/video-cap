@@ -60,8 +60,14 @@ func (w *CameraFrameCleanWorker) Run(cancelCtx context.Context, chanIsFaceDetect
 			case <-cancelCtx.Done():
 				log.Println("camera worker stopped")
 				return
-			case isFaceDetect = <-chanIsFaceDetect:
-				log.Println("event in handle face detection = ", isFaceDetect)
+			//case isFaceDetect = <-chanIsFaceDetect:
+			//	log.Println("event in handle face detection = ", isFaceDetect)
+			//TODO test with face detection
+			case value, ok := <-chanIsFaceDetect:
+				if ok {
+					isFaceDetect = value
+					log.Println("event in handle face detection =", isFaceDetect)
+				}
 
 			default:
 			}

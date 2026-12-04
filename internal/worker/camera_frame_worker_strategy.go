@@ -32,7 +32,7 @@ func (f *CameraFrameWorkerStrategy) Create(
 			config.Detector,
         ), nil
 
-    case camera.CSIType:
+    case camera.CSIType, camera.CSIDualType:
 	
         return NewCameraFrameCleanWorker(
             config.Cam,

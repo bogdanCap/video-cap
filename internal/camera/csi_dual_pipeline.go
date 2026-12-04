@@ -83,33 +83,6 @@ func NewCSIDualPipeline(
 	)
 	//segmentPattern := filepath.Join(config.outputDir, "video_%Y%m%d_%H%M%S.mp4")
 
-	/*
-	ffmpegCmd := exec.Command(
-		"ffmpeg",
-		"-y",
-		"-f", "rawvideo",
-		"-pix_fmt", "yuv420p",
-		"-s", fmt.Sprintf("%dx%d", recWidth, recHeight),
-		"-r", strconv.FormatUint(uint64(fps), 10),
-		"-i", "pipe:0",
-
-		// Output 1: 1-minute MP4 chunks
-		"-c:v", "libx264",
-		"-preset", "ultrafast",
-		"-pix_fmt", "yuv420p",
-		"-f", "segment",
-		"-segment_time", strconv.Itoa(chunkSeconds), // 60 for 1 minute
-		"-strftime", "1",
-		"-reset_timestamps", "1",
-		segmentPattern,
-
-		// Output 2: Tiny RGBA stream for Go FynePreview (and optional horizontal flip: "hflip,scale=...")
-		"-vf", fmt.Sprintf("scale=%d:%d,fps=20", previewW, previewH),
-		"-f", "rawvideo",
-		"-pix_fmt", "rgba",
-		"pipe:1",
-	)*/
-
 	ffmpegCmd := exec.Command(
 		"ffmpeg",
 		"-y",
@@ -172,6 +145,7 @@ func NewCSIDualPipeline(
 	return &CSIDualPipeline{
 		rpicamCmd: rpicamCmd,
 		ffmpegCmd: ffmpegCmd,
+		//this need for preview
 		stdout:    ffmpegOut,
 		previewW:  config.previewWidth,
 		previewH:  config.previewHeight,

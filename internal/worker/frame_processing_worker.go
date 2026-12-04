@@ -141,10 +141,10 @@ func (w *FrameProcessingWorker) ProduceJob(
 				default:
 				}
 			}
-			w.previewChan <- frame.Image // Always keep the latest frame ready
+			//w.previewChan <- frame.Image // Always keep the latest frame ready
 
 			if len(frame.JPEGBytes) > 0 {
-				//TEST without comment for CSI
+				//this need only for csi camera
 				select {
 				case w.recordingChan <- frame.JPEGBytes:
 				//case <-ctx.Done():
