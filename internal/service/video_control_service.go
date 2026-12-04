@@ -62,6 +62,7 @@ func NewVideoControlService(
     frameProcessingWorker *worker.FrameProcessingWorker,
 	virtualCameraWorker *worker.VirtualCameraWorker,
 	onStopWindow func(),
+	cameraType camera.CameraType,
 ) *VideoControlService {
 	videoControlService :=  &VideoControlService{
 		recorder:              recorder,
@@ -131,6 +132,13 @@ func NewVideoControlService(
 	)
 	videoControlService.virtualCameraButton.Disable()
 
+	// start records by default
+	if cameraType == camera.CSIDualType {
+		//click on start button automaticly in this case
+		videoControlService.start(cancelCtx)
+	}
+	//videoControlService.start(cancelCtx)
+
 	return videoControlService
 	
 }
@@ -145,6 +153,7 @@ func (s *VideoControlService) start(calcelCtx context.Context) {
 	//TODO move to private method
 	// Start FFmpeg.
 	if !s.recorder.IsRunning() {
+		//for csi_dual ffmpeg do not need - but need to test with csi_dual this statement used or not
 		if err := s.recorder.Start(); err != nil {
 
 			log.Println(

@@ -26,6 +26,7 @@ func NewUIService(
 	frameProcessingWorker *worker.FrameProcessingWorker,
 	cameraWorker worker.CameraWorker,
 	videoPreview *preview.FynePreview,
+	cameraType camera.CameraType,
 ) *WindowService {
 	myApp := app.New()
 
@@ -45,6 +46,7 @@ func NewUIService(
 		func() {
 			myWindow.Close()
 		},
+		cameraType,
 	)
 
     content := container.NewBorder(

@@ -319,6 +319,7 @@ func main() {
 		frameProcessingWorker, 
 		cameraWorker, 
 		videoPreview,
+		cameraType,
 	)
 	uiService.Start()
 }
