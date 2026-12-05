@@ -21,13 +21,32 @@ init:
     sudo snap install goose
 
     GStreamer (instead rpicam and ffmpeg):
-        sudo apt update && sudo apt install -y \
-        gstreamer1.0-tools \
-        gstreamer1.0-libcamera \
+        (ubuntu):
+        sudo apt update
+        sudo apt install -y \
+        build-essential \
+        pkg-config \
+        libgstreamer1.0-dev \
+        libgstreamer-plugins-base1.0-dev \
+        libgstreamer-plugins-bad1.0-dev \
         gstreamer1.0-plugins-base \
         gstreamer1.0-plugins-good \
         gstreamer1.0-plugins-bad \
-        gstreamer1.0-plugins-ugly
+        gstreamer1.0-plugins-ugly \
+        gstreamer1.0-libav \
+        gstreamer1.0-tools
+
+        (pi5):
+        sudo apt update
+        sudo apt install -y \
+        gstreamer1.0-tools \
+        gstreamer1.0-plugins-base \
+        gstreamer1.0-plugins-good \
+        gstreamer1.0-plugins-bad \
+        gstreamer1.0-plugins-ugly \
+        gstreamer1.0-libcamera \
+        libcamera-apps
+
     
     go get github.com/pressly/goose/v3
         go install github.com/pressly/goose/v3/cmd/goose@latest
@@ -102,6 +121,12 @@ Debug video:
         -show_entries stream=avg_frame_rate,r_frame_rate \
         -of default=noprint_wrappers=1 \
         video.mp4
+
+GStream:
+    test video:
+        gst-launch-1.0 v4l2src device=/dev/video0 ! videoconvert ! autovideosink
+    Verify GStreamer sees libcamerasrc:
+        gst-inspect-1.0 libcamerasrc
 
 Debug delay:
     start := time.Now()

@@ -13,15 +13,15 @@ import (
 )
 
 type CSIGstConfig struct {
-	OutputDir     string
-	RecWidth      int
-	RecHeight     int
-	FPS           uint32
-	BitrateKbps   int // e.g., 12000 for 12 Mbps high-quality 1080p
-	PreviewWidth  int
-	PreviewHeight int
-	PreviewFPS    int // e.g., 15 or 20
-	ChunkSeconds  int
+	outputDir     string
+	recWidth      int
+	recHeight     int
+	fps           uint32
+	bitrateKbps   int // e.g., 12000 for 12 Mbps high-quality 1080p
+	previewWidth  int
+	previewHeight int
+	previewFPS    int // e.g., 15 or 20
+	chunkSeconds  int
 }
 
 type CSIGstPipeline struct {
@@ -38,25 +38,79 @@ type CSIGstPipeline struct {
 }
 
 func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
-	if err := os.MkdirAll(config.OutputDir, 0755); err != nil {
+	if err := os.MkdirAll(config.outputDir, 0755); err != nil {
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
 
-	bitrate := config.BitrateKbps
+	bitrate := config.bitrateKbps
 	if bitrate <= 0 {
 		bitrate = 12000 // 12 Mbps default -> crisp picamera2-grade quality
 	}
 
-	previewFPS := config.PreviewFPS
+	previewFPS := config.previewFPS
 	if previewFPS <= 0 {
 		previewFPS = 15
 	}
 
 	// Prefix each run with a startup timestamp so restarts never overwrite old segments
 	runPrefix := time.Now().Format("20060102_150405")
-	segmentLocation := filepath.Join(config.OutputDir, fmt.Sprintf("video_%s_%%04d.mp4", runPrefix))
-	maxSizeTimeNs := uint64(config.ChunkSeconds) * 1_000_000_000
+	segmentLocation := filepath.Join(config.outputDir, fmt.Sprintf("video_%s_%%04d.mp4", runPrefix))
+	maxSizeTimeNs := uint64(config.chunkSeconds) * 1_000_000_000
 
+	/* this is for csi - option 2
+	args := []string{
+		"-e",
+		"-q",
+		"nvarguscamerasrc", "sensor-id=0", "!",
+		fmt.Sprintf("video/x-raw(memory:NVMM),width=%d,height=%d,framerate=%d/1", config.RecWidth, config.RecHeight, config.FPS), "!",
+		"tee", "name=t",
+
+		// --- STREAM 1: Hardware-Encoded H.264 Recording ---
+		"t.", "!",
+		"queue", "max-size-buffers=4", "leaky=downstream", "!",
+		"nvv4l2h264enc", fmt.Sprintf("bitrate=%d", bitrate*1000), fmt.Sprintf("iframeinterval=%d", config.FPS), "!",
+		"h264parse", "!",
+		"splitmuxsink",
+		"location=" + segmentLocation,
+		fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),
+		"muxer-factory=mp4mux",
+		"muxer-properties=properties,fragment-duration=1000",
+
+		// --- STREAM 2: Hardware-Scaled RGBA Preview for Fyne ---
+		"t.", "!",
+		"queue", "max-size-buffers=2", "leaky=downstream", "!",
+		"nvvidconv", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,format=RGBA", config.PreviewWidth, config.PreviewHeight), "!",
+		"videorate", "!",
+		fmt.Sprintf("video/x-raw,framerate=%d/1", previewFPS), "!",
+		"fdsink", "fd=1", "sync=false",
+	}*/
+
+	/* for usb
+	// Ubuntu 20.04 PC Development (USB Webcam via v4l2src + tee)
+		args = []string{
+			"-e", "-q",
+			"v4l2src", "device=/dev/video0", "!",
+			fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.RecWidth, config.RecHeight, config.FPS), "!",
+			"tee", "name=t",
+
+			"t.", "!", "queue", "max-size-buffers=4", "leaky=downstream", "!",
+			"videoconvert", "!",
+			"x264enc", "speed-preset=superfast", fmt.Sprintf("bitrate=%d", bitrate), fmt.Sprintf("key-int-max=%d", config.FPS), "!",
+			"video/x-h264,profile=high", "!", "h264parse", "!",
+			"splitmuxsink", "location=" + segmentLocation, fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),
+			"muxer-factory=mp4mux", "muxer-properties=properties,fragment-duration=1000",
+
+			"t.", "!", "queue", "max-size-buffers=2", "leaky=downstream", "!",
+			"videorate", "!", "videoscale", "!",
+			fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.PreviewWidth, config.PreviewHeight, previewFPS), "!",
+			"videoconvert", "!", "video/x-raw,format=RGBA", "!",
+			"fdsink", "fd=1", "sync=false",
+		}
+	*/
+
+
+	//this is for csi camera
 	// Build single GStreamer pipeline with hardware ISP dual-stream:
 	// - Stream 1: Full-resolution recording -> splitmuxsink (MP4 chunks)
 	// - Stream 2: Hardware-downscaled preview -> RGBA on stdout (fd=1)
@@ -67,14 +121,14 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 
 		// --- STREAM 1: High-Quality Recording ---
 		"src.", "!",
-		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.RecWidth, config.RecHeight, config.FPS), "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.recWidth, config.recHeight, config.fps), "!",
 		"queue", "max-size-buffers=4", "leaky=downstream", "!",
 		"x264enc",
 		"speed-preset=superfast",
 		"pass=qual",
 		"quantizer=18", // Constant quality CRF 18 (sharp, matches picamera2)
 		fmt.Sprintf("bitrate=%d", bitrate),
-		fmt.Sprintf("key-int-max=%d", config.FPS), // 1 keyframe/sec
+		fmt.Sprintf("key-int-max=%d", config.fps), // 1 keyframe/sec
 		"!",
 		"video/x-h264,profile=high", "!",
 		"h264parse", "!",
@@ -86,7 +140,7 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 
 		// --- STREAM 2: Hardware-Scaled Live Preview for Fyne ---
 		"src.", "!",
-		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.PreviewWidth, config.PreviewHeight, previewFPS), "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.previewWidth, config.previewHeight, previewFPS), "!",
 		"queue", "max-size-buffers=2", "leaky=downstream", "!", // Drops stale preview frames automatically!
 		"videoconvert", "!",
 		"video/x-raw,format=RGBA", "!",
@@ -106,14 +160,14 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		return nil, fmt.Errorf("start gst-launch-1.0: %w", err)
 	}
 
-	frameSize := config.PreviewWidth * config.PreviewHeight * 4
+	frameSize := config.previewWidth * config.previewHeight * 4
 
 	return &CSIGstPipeline{
 		gstCmd:    gstCmd,
 		stdout:    gstOut,
-		outputDir: config.OutputDir,
-		previewW:  config.PreviewWidth,
-		previewH:  config.PreviewHeight,
+		outputDir: config.outputDir,
+		previewW:  config.previewWidth,
+		previewH:  config.previewHeight,
 		frameSize: frameSize,
 		bufPool: sync.Pool{
 			New: func() any {

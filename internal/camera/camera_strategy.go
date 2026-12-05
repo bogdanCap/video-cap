@@ -36,6 +36,7 @@ func (f *CameraStrategy) Create(
             config.FPS,
         )
     case CSIDualType:
+        /*
         return NewCSIDualPipeline(
             CSIDualConfig{
                 outputDir: "recordings",
@@ -44,6 +45,31 @@ func (f *CameraStrategy) Create(
                 fps: config.FPS,
                 previewWidth: config.PreviewWidth,
                 previewHeight: config.PreviewHeight,
+                chunkSeconds: config.ChunkSeconds,
+            },
+        )*/
+        //GStream
+        return NewCSIGstPipeline(
+            /*
+            OutputDir     string
+            RecWidth      int
+            RecHeight     int
+            FPS           uint32
+            BitrateKbps   int // e.g., 12000 for 12 Mbps high-quality 1080p
+            PreviewWidth  int
+            PreviewHeight int
+            PreviewFPS    int // e.g., 15 or 20
+            ChunkSeconds  int
+            */
+            CSIGstConfig{
+                outputDir: "recordings",
+                recWidth: config.Width,
+                recHeight: config.Height,
+                fps: config.FPS,
+                bitrateKbps: 12000,
+                previewWidth: config.PreviewWidth,
+                previewHeight: config.PreviewHeight,
+                previewFPS: 20,
                 chunkSeconds: config.ChunkSeconds,
             },
         )
