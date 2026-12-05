@@ -51,6 +51,7 @@ type VideoControlService struct {
 
 	// Callbacks
 	onStopWindow func()
+	cameraType camera.CameraType
 }
 
 func NewVideoControlService(
@@ -75,6 +76,7 @@ func NewVideoControlService(
 		chanIsMoveDetect: make(chan bool, 1), 
 		chanMoveAnableDetect: make(chan bool, 1),
 		onStopWindow: onStopWindow,
+		cameraType: cameraType,
 	}
 	
 	videoControlService.startButton = component.NewStartButton()
@@ -152,8 +154,8 @@ func (s *VideoControlService) start(calcelCtx context.Context) {
 
 	//TODO move to private method
 	// Start FFmpeg.
-	if !s.recorder.IsRunning() {
-		//for csi_dual ffmpeg do not need - but need to test with csi_dual this statement used or not
+	if !s.recorder.IsRunning() && s.cameraType != camera.CSIDualType {
+		//for csi_dual ffmpeg do not need
 		if err := s.recorder.Start(); err != nil {
 
 			log.Println(
@@ -266,8 +268,10 @@ func (s *VideoControlService) stop(
 	*/
 
 	// Stop recorder after recording worker has finished.
-	if err := s.recorder.Stop(); err != nil {
-		log.Println("recorder stop:", err)
+	if s.recorder.IsRunning() {
+		if err := s.recorder.Stop(); err != nil {
+			log.Println("recorder stop:", err)
+		}
 	}
 
 	log.Println("Camera stopped")
