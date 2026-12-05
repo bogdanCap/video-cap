@@ -60,7 +60,7 @@ func NewCSIDualPipeline(
 		"-o", "-",
 	)*/
 
-	/*
+	
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
@@ -75,46 +75,7 @@ func NewCSIDualPipeline(
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
 		"--intra", "2", // Keyframe every 6 frames -> 5 smooth preview FPS without decoding all 30fps
 		"-o", "-",
-	)*/
-	rpicamCmd := exec.Command(
-		"rpicam-vid",
-		"-t", "0",
-		"-n",
-		"--flush",
-		"--codec", "libav",
-		"--libav-format", "mpegts",
-		"--libav-video-codec", "libx264",
-		// Removing "ultrafast" & "tune=zerolatency" enables CABAC, deblocking, and High Profile -> matches picamera2 sharpness!
-	    //"--libav-video-codec-opts", "preset=superfast;profile=high;crf=17",
-		"--libav-video-codec-opts", "preset=ultrafast;tune=zerolatency;crf=17", // 17-18 = much sharper quality, same fast speed!
-		"--sharpness", "1.2", // Enhances camera lens/sensor crispness in hardware (0% CPU)
-		"--width", strconv.Itoa(config.recWidth),
-		"--height", strconv.Itoa(config.recHeight),
-		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", "3", // 10 preview FPS at 30fps recording + sharper recorded frames
-		"-o", "-",
 	)
-
-	/*
-	rpicamCmd := exec.Command(
-		"rpicam-vid",
-		"-t", "0",
-		"-n",
-		"--flush",
-		"--codec", "libav",
-		"--libav-format", "mpegts",
-		"--libav-video-codec", "libx264",
-		// Removing "ultrafast" & "tune=zerolatency" enables CABAC, deblocking, and High Profile -> matches picamera2 sharpness!
-		"--libav-video-codec-opts", "preset=superfast;profile=high;crf=18",
-		"--autofocus-mode", "continuous", // Sharp focus (if using Camera Module 3; safely ignored on v2/HQ)
-		"--denoise", "cdn_fast",          // Preserves fine detail without smearing
-		"--width", strconv.Itoa(config.recWidth),
-		"--height", strconv.Itoa(config.recHeight),
-		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", "3", // 10 preview FPS + gives inter-frames plenty of bits for crisp detail
-		"-o", "-",
-	)
-	*/
 
 	rpicamOut, err := rpicamCmd.StdoutPipe()
 	if err != nil {
