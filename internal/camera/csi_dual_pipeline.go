@@ -86,11 +86,12 @@ func NewCSIDualPipeline(
 		"--flush",
 		"--codec", "libav",
 		"--libav-format", "mpegts",
-		"--bitrate", strconv.FormatUint(uint64(8000000), 10), // e.g., 12000000 (12 Mbps)
+		"--libav-video-codec", "libx264",
+		"--libav-video-codec-opts", "preset=ultrafast;tune=zerolatency;crf=20", //18 = higher quality / larger files, 20 = great quality, 23 = smaller files
 		"--width", strconv.Itoa(config.recWidth),
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", strconv.FormatUint(uint64(config.fps), 10), // Keyframe every 1s
+		"--intra", "6", // Keyframe every 6 frames -> 5 smooth preview FPS without decoding all 30fps
 		"-o", "-",
 	)
 
@@ -186,10 +187,11 @@ func NewCSIDualPipeline(
 	ffmpegCmd := exec.Command(
 		"ffmpeg",
 		"-y",
+		"-skip_frame", "nokey", // Skips non-keyframes ONLY for Output 2 decoder; Output 1 gets all 30fps!
 		"-f", "mpegts",
 		"-i", "pipe:0",
 
-		// OUTPUT 1: Clean, smooth MP4 segments (timestamps preserved!)
+		// OUTPUT 1: Identical quality & smoothness to test.mp4, split into segments
 		"-map", "0:v:0",
 		"-c:v", "copy",
 		"-f", "segment",
@@ -200,9 +202,9 @@ func NewCSIDualPipeline(
 		"-reset_timestamps", "1",
 		segmentPattern,
 
-		// OUTPUT 2: Smooth RGBA preview for Fyne
+		// OUTPUT 2: Lightweight RGBA frames for Fyne preview
 		"-map", "0:v:0",
-		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
+		"-vf", fmt.Sprintf("scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
 		"-f", "rawvideo",
 		"-pix_fmt", "rgba",
 		"pipe:1",
