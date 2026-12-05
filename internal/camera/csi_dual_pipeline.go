@@ -60,7 +60,7 @@ func NewCSIDualPipeline(
 		"-o", "-",
 	)*/
 
-	/*v2 workng option with batter quality then v1
+	/*
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
@@ -76,8 +76,6 @@ func NewCSIDualPipeline(
 		"--intra", "2", // Keyframe every 6 frames -> 5 smooth preview FPS without decoding all 30fps
 		"-o", "-",
 	)*/
-
-	/* v3 works not good
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
@@ -86,45 +84,37 @@ func NewCSIDualPipeline(
 		"--codec", "libav",
 		"--libav-format", "mpegts",
 		"--libav-video-codec", "libx264",
-		"--libav-video-codec-opts", "preset=veryfast;profile=high;crf=19",
+		// Removing "ultrafast" & "tune=zerolatency" enables CABAC, deblocking, and High Profile -> matches picamera2 sharpness!
+	    //"--libav-video-codec-opts", "preset=superfast;profile=high;crf=17",
+		"--libav-video-codec-opts", "preset=ultrafast;tune=zerolatency;crf=17", // 17-18 = much sharper quality, same fast speed!
+		"--sharpness", "1.2", // Enhances camera lens/sensor crispness in hardware (0% CPU)
 		"--width", strconv.Itoa(config.recWidth),
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec = high detail!
+		"--intra", "3", // 10 preview FPS at 30fps recording + sharper recorded frames
 		"-o", "-",
-	)*/
+	)
+
 	/*
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
 		"-n",
 		"--flush",
-		"--codec", "h264",
-		"--inline", // Inserts SPS/PPS headers at every keyframe for clean segmentation
-		"--profile", "high",
-		"--level", "4.2",
-		"--bitrate", "10000000", // 10 Mbps (same default as picamera2 H264Encoder high quality)
-		"--width", strconv.Itoa(config.recWidth),
-		"--height", strconv.Itoa(config.recHeight),
-		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec (high sharpness!)
-		"-o", "-",
-	)*/
-	rpicamCmd := exec.Command(
-		"rpicam-vid",
-		"-t", "0",
-		"-n",
-		"--flush",
 		"--codec", "libav",
 		"--libav-format", "mpegts",
 		"--libav-video-codec", "libx264",
-		"--libav-video-codec-opts", "preset=veryfast;profile=high;crf=20",
+		// Removing "ultrafast" & "tune=zerolatency" enables CABAC, deblocking, and High Profile -> matches picamera2 sharpness!
+		"--libav-video-codec-opts", "preset=superfast;profile=high;crf=18",
+		"--autofocus-mode", "continuous", // Sharp focus (if using Camera Module 3; safely ignored on v2/HQ)
+		"--denoise", "cdn_fast",          // Preserves fine detail without smearing
 		"--width", strconv.Itoa(config.recWidth),
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec = high quality & clean segments
+		"--intra", "3", // 10 preview FPS + gives inter-frames plenty of bits for crisp detail
 		"-o", "-",
 	)
+	*/
 
 	rpicamOut, err := rpicamCmd.StdoutPipe()
 	if err != nil {
@@ -187,7 +177,7 @@ func NewCSIDualPipeline(
 		"pipe:1",
 	)*/
 
-	/* v2 working with batter quality than v1
+	
 	ffmpegCmd := exec.Command(
 		"ffmpeg",
 		"-y",
@@ -209,92 +199,6 @@ func NewCSIDualPipeline(
 		// OUTPUT 2: Lightweight RGBA frames for Fyne preview
 		"-map", "0:v:0",
 		"-vf", fmt.Sprintf("scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
-		"-f", "rawvideo",
-		"-pix_fmt", "rgba",
-		"pipe:1",
-	)*/
-	
-	// 2. FFmpeg: Copies full quality to MP4 segments + smooth 15fps preview without nokey choppiness
-	/*v3 - works not good
-	ffmpegCmd := exec.Command(
-		"ffmpeg",
-		"-y",
-		"-fflags", "nobuffer",
-		"-flags", "low_delay",
-		"-f", "mpegts",
-		"-i", "pipe:0",
-
-		// OUTPUT 1: Full 30fps picamera2-grade MP4 segments
-		"-map", "0:v:0",
-		"-c:v", "copy",
-		"-f", "segment",
-		"-segment_time", strconv.Itoa(config.chunkSeconds),
-		"-segment_format", "mp4",
-		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
-		"-strftime", "1",
-		"-reset_timestamps", "1",
-		segmentPattern,
-
-		// OUTPUT 2: Smooth 15 FPS RGBA preview for Fyne
-		"-map", "0:v:0",
-		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
-		"-f", "rawvideo",
-		"-pix_fmt", "rgba",
-		"pipe:1",
-	)*/
-
-	/*
-	ffmpegCmd := exec.Command(
-		"ffmpeg",
-		"-y",
-		"-use_wallclock_as_timestamps", "1", // Gives raw H264 exact timestamps -> smooth MP4 playback!
-		"-fflags", "nobuffer",
-		"-flags", "low_delay",
-		"-threads", "2", // Limit preview decoder to 2 CPU cores so encoder never starves
-		"-f", "h264",
-		"-i", "pipe:0",
-
-		// OUTPUT 1: Zero-CPU stream copy to 1-minute MP4 segments (100% native quality!)
-		"-map", "0:v:0",
-		"-c:v", "copy",
-		"-f", "segment",
-		"-segment_time", strconv.Itoa(config.chunkSeconds),
-		"-segment_format", "mp4",
-		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
-		"-strftime", "1",
-		"-reset_timestamps", "1",
-		segmentPattern,
-
-		// OUTPUT 2: Smooth 15 FPS 320x240 RGBA preview for Fyne
-		"-map", "0:v:0",
-		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
-		"-f", "rawvideo",
-		"-pix_fmt", "rgba",
-		"pipe:1",
-	)*/
-	ffmpegCmd := exec.Command(
-		"ffmpeg",
-		"-y",
-		"-fflags", "nobuffer",
-		"-flags", "low_delay",
-		"-threads", "2", // Keeps preview decoder from starving recording!
-		"-f", "mpegts",
-		"-i", "pipe:0",
-
-		// OUTPUT 1: Smooth, non-freezing MP4 segments with real timestamps
-		"-map", "0:v:0",
-		"-c:v", "copy",
-		"-f", "segment",
-		"-segment_time", strconv.Itoa(config.chunkSeconds),
-		"-segment_format", "mp4",
-		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
-		"-strftime", "1",
-		"-reset_timestamps", "1",
-		segmentPattern,
-
-		// OUTPUT 2: Fast 15 FPS RGBA preview for Fyne
-		"-map", "0:v:0",
-		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
 		"-f", "rawvideo",
 		"-pix_fmt", "rgba",
 		"pipe:1",
