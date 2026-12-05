@@ -60,7 +60,7 @@ func NewCSIDualPipeline(
 		"-o", "-",
 	)*/
 
-	
+	/*
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
@@ -69,11 +69,34 @@ func NewCSIDualPipeline(
 		"--codec", "libav",
 		"--libav-format", "mpegts",
 		"--libav-video-codec", "libx264",
+		//preset=superfast;crf=18
+		//preset=veryfast;profile=high;crf=16
+		//--sharpness 1.1
 		"--libav-video-codec-opts", "preset=ultrafast;tune=zerolatency;crf=20", //18 = higher quality / larger files, 20 = great quality, 23 = smaller files
 		"--width", strconv.Itoa(config.recWidth),
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", "2", // Keyframe every 6 frames -> 5 smooth preview FPS without decoding all 30fps
+		"--intra", "3", // (5/6 give more speed to record in batter quality) Keyframe every 6 frames -> 5 smooth preview FPS without decoding all 30fps
+		"-o", "-",
+	)*/
+
+	rpicamCmd := exec.Command(
+		"rpicam-vid",
+		"-t", "0",
+		"-n",
+		"--flush",
+		"--codec", "libav",
+		"--libav-format", "mpegts",
+		"--libav-video-codec", "libx264",
+		// Maximum visual quality that runs smoothly in real time on Raspberry Pi:
+		"--libav-video-codec-opts", "preset=veryfast;profile=high;crf=16",
+		"--sharpness", "1.1",
+		"--denoise", "cdn_fast",
+		"--autofocus-mode", "continuous",
+		"--width", strconv.Itoa(config.recWidth),
+		"--height", strconv.Itoa(config.recHeight),
+		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
+		"--intra", "6", // 5 preview FPS + gives inter-frames maximum bitrate for sharp detail
 		"-o", "-",
 	)
 
