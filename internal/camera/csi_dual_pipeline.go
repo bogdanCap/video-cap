@@ -93,6 +93,7 @@ func NewCSIDualPipeline(
 		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec = high detail!
 		"-o", "-",
 	)*/
+	/*
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
@@ -107,6 +108,22 @@ func NewCSIDualPipeline(
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
 		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec (high sharpness!)
+		"-o", "-",
+	)*/
+	rpicamCmd := exec.Command(
+		"rpicam-vid",
+		"-t", "0",
+		"-n",
+		"--flush",
+		"--codec", "h264",
+		"--inline",
+		"--profile", "high",
+		"--level", "4.2",
+		"--bitrate", "12000000", // 12 Mbps crisp quality
+		"--width", strconv.Itoa(config.recWidth),
+		"--height", strconv.Itoa(config.recHeight),
+		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
+		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec
 		"-o", "-",
 	)
 
@@ -227,6 +244,7 @@ func NewCSIDualPipeline(
 		"pipe:1",
 	)*/
 
+	/*
 	ffmpegCmd := exec.Command(
 		"ffmpeg",
 		"-y",
@@ -249,6 +267,32 @@ func NewCSIDualPipeline(
 		segmentPattern,
 
 		// OUTPUT 2: Smooth 15 FPS 320x240 RGBA preview for Fyne
+		"-map", "0:v:0",
+		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
+		"-f", "rawvideo",
+		"-pix_fmt", "rgba",
+		"pipe:1",
+	)*/
+	ffmpegCmd := exec.Command(
+		"ffmpeg",
+		"-y",
+		"-threads", "2", // Keeps preview decoder lightweight so encoder never starves
+		"-r", strconv.FormatUint(uint64(config.fps), 10), // <-- Assigns exact steady 30fps timestamps!
+		"-f", "h264",
+		"-i", "pipe:0",
+
+		// OUTPUT 1: Rock-steady 30fps MP4 segments at full quality
+		"-map", "0:v:0",
+		"-c:v", "copy",
+		"-f", "segment",
+		"-segment_time", strconv.Itoa(config.chunkSeconds),
+		"-segment_format", "mp4",
+		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
+		"-strftime", "1",
+		"-reset_timestamps", "1",
+		segmentPattern,
+
+		// OUTPUT 2: Fast 15 FPS RGBA preview for Fyne
 		"-map", "0:v:0",
 		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
 		"-f", "rawvideo",
