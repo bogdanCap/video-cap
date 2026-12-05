@@ -3,7 +3,7 @@ package camera
 import (
 	"fmt"
 	"image"
-	"time"
+	//"time"
 	"io"
 	"os"
 	"os/exec"
@@ -37,15 +37,17 @@ type CSIDualPipeline struct {
 func NewCSIDualPipeline(
 	config CSIDualConfig,
 ) (*CSIDualPipeline, error) {
+	/* this only need for v1
 	if config.recWidth%64 != 0 || config.recHeight%16 != 0 {
 		return nil, fmt.Errorf("recWidth must be divisible by 64 and recHeight by 16 for zero-padding YUV420")
-	}
+	}*/
 
 	if err := os.MkdirAll(config.outputDir, 0755); err != nil {
 		return nil, fmt.Errorf("create output dir: %w", err)
 	}
 
 	// 1. rpicam-vid outputs raw YUV420 to stdout
+	/*v1
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
@@ -55,6 +57,24 @@ func NewCSIDualPipeline(
 		"--width", strconv.Itoa(config.recWidth),
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
+		"-o", "-",
+	)*/
+
+	//v2
+	rpicamCmd := exec.Command(
+		"rpicam-vid",
+		"-t", "0",
+		"-n",
+		"--flush",
+		"--codec", "h264",
+		"--inline", // Required so FFmpeg can split segments cleanly
+		"--profile", "high", //for quality
+		"--level", "4.2", //for quality
+		"--bitrate", "8000000", // 8 Mbps for crisp 1080p (increase to 15000000 for 2K/4K) | for quality
+		"--width", strconv.Itoa(config.recWidth),
+		"--height", strconv.Itoa(config.recHeight),
+		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
+		"--intra", strconv.FormatUint(uint64(config.fps), 10), // Keyframe every 1s
 		"-o", "-",
 	)
 
@@ -70,6 +90,7 @@ func NewCSIDualPipeline(
 
 	/*
 	*/
+	/*
 	timestamp := time.Now().Format(
 		"20060102_150405",
 	)
@@ -80,9 +101,11 @@ func NewCSIDualPipeline(
 			"video_%s.mp4",
 			timestamp,
 		),
-	)
+	)*/
 	//segmentPattern := filepath.Join(config.outputDir, "video_%Y%m%d_%H%M%S.mp4")
+	segmentPattern := filepath.Join(config.outputDir, "video_%Y%m%d_%H%M%S.mp4")
 
+	/* v1
 	ffmpegCmd := exec.Command(
 		"ffmpeg",
 		"-y",
@@ -111,6 +134,34 @@ func NewCSIDualPipeline(
 
 		// --- OUTPUT 2: Lightweight RGBA preview stream to Go (pipe:1 / stdout) ---
 		"-vf", fmt.Sprintf("scale=%d:%d,fps=20", config.previewWidth, config.previewHeight),
+		"-f", "rawvideo",
+		"-pix_fmt", "rgba",
+		"pipe:1",
+	)*/
+
+	//v2
+	// 2. FFmpeg copies H.264 straight to disk (0% encoding CPU!) and decodes only for preview
+	ffmpegCmd := exec.Command(
+		"ffmpeg",
+		"-y",
+		"-fflags", "nobuffer",
+		"-flags", "low_delay",
+		"-f", "h264",
+		"-r", strconv.FormatUint(uint64(config.fps), 10),
+		"-i", "pipe:0",
+
+		// OUTPUT 1: Zero-CPU stream copy to MP4 segments
+		"-c:v", "copy",
+		"-f", "segment",
+		"-segment_time", strconv.Itoa(config.chunkSeconds),
+		"-segment_format", "mp4",
+		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
+		"-strftime", "1",
+		"-reset_timestamps", "1",
+		segmentPattern,
+
+		// OUTPUT 2: Low-latency RGBA preview (fps BEFORE scale!)
+		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
 		"-f", "rawvideo",
 		"-pix_fmt", "rgba",
 		"pipe:1",

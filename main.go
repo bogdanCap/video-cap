@@ -42,8 +42,8 @@ const (
 	cameraFPS    = 30
 
 	// Saved video configuration.
-	recordingWidth  = 1024//1280//1024//1024 //1920
-	recordingHeight = 720//768//768//720 //1080
+	recordingWidth  = 1024//1280//1280//1024//1024 //1920
+	recordingHeight = 720//960//768//768//720 //1080
 
 	//4:3 (Standard / Camera sensor): 340 × 255
 	previewWidth = 340
