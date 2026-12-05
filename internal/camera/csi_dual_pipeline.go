@@ -115,15 +115,14 @@ func NewCSIDualPipeline(
 		"-t", "0",
 		"-n",
 		"--flush",
-		"--codec", "h264",
-		"--inline",
-		"--profile", "high",
-		"--level", "4.2",
-		"--bitrate", "12000000", // 12 Mbps crisp quality
+		"--codec", "libav",
+		"--libav-format", "mpegts",
+		"--libav-video-codec", "libx264",
+		"--libav-video-codec-opts", "preset=veryfast;profile=high;crf=20",
 		"--width", strconv.Itoa(config.recWidth),
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec
+		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec = high quality & clean segments
 		"-o", "-",
 	)
 
@@ -276,12 +275,13 @@ func NewCSIDualPipeline(
 	ffmpegCmd := exec.Command(
 		"ffmpeg",
 		"-y",
-		"-threads", "2", // Keeps preview decoder lightweight so encoder never starves
-		"-r", strconv.FormatUint(uint64(config.fps), 10), // <-- Assigns exact steady 30fps timestamps!
-		"-f", "h264",
+		"-fflags", "nobuffer",
+		"-flags", "low_delay",
+		"-threads", "2", // Keeps preview decoder from starving recording!
+		"-f", "mpegts",
 		"-i", "pipe:0",
 
-		// OUTPUT 1: Rock-steady 30fps MP4 segments at full quality
+		// OUTPUT 1: Smooth, non-freezing MP4 segments with real timestamps
 		"-map", "0:v:0",
 		"-c:v", "copy",
 		"-f", "segment",
