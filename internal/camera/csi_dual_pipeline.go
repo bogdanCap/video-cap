@@ -60,25 +60,7 @@ func NewCSIDualPipeline(
 		"-o", "-",
 	)*/
 
-	//v2
-	/*
-	rpicamCmd := exec.Command(
-		"rpicam-vid",
-		"-t", "0",
-		"-n",
-		"--flush",
-		"--codec", "h264",
-		"--inline", // Required so FFmpeg can split segments cleanly
-		"--profile", "high", //for quality
-		"--level", "4.2", //for quality
-		"--bitrate", "8000000", // 8 Mbps for crisp 1080p (increase to 15000000 for 2K/4K) | for quality
-		"--width", strconv.Itoa(config.recWidth),
-		"--height", strconv.Itoa(config.recHeight),
-		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", strconv.FormatUint(uint64(config.fps), 10), // Keyframe every 1s
-		"-o", "-",
-	)*/
-
+	/*v2 workng option with batter quality then v1
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
@@ -91,7 +73,23 @@ func NewCSIDualPipeline(
 		"--width", strconv.Itoa(config.recWidth),
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
-		"--intra", "6", // Keyframe every 6 frames -> 5 smooth preview FPS without decoding all 30fps
+		"--intra", "2", // Keyframe every 6 frames -> 5 smooth preview FPS without decoding all 30fps
+		"-o", "-",
+	)*/
+
+	rpicamCmd := exec.Command(
+		"rpicam-vid",
+		"-t", "0",
+		"-n",
+		"--flush",
+		"--codec", "libav",
+		"--libav-format", "mpegts",
+		"--libav-video-codec", "libx264",
+		"--libav-video-codec-opts", "preset=veryfast;profile=high;crf=19",
+		"--width", strconv.Itoa(config.recWidth),
+		"--height", strconv.Itoa(config.recHeight),
+		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
+		"--intra", strconv.FormatUint(uint64(config.fps), 10), // 1 keyframe/sec = high detail!
 		"-o", "-",
 	)
 
@@ -156,34 +154,7 @@ func NewCSIDualPipeline(
 		"pipe:1",
 	)*/
 
-	//v2
-	// 2. FFmpeg copies H.264 straight to disk (0% encoding CPU!) and decodes only for preview
-	/*
-	ffmpegCmd := exec.Command(
-		"ffmpeg",
-		"-y",
-		"-fflags", "nobuffer",
-		"-flags", "low_delay",
-		"-f", "h264",
-		"-r", strconv.FormatUint(uint64(config.fps), 10),
-		"-i", "pipe:0",
-
-		// OUTPUT 1: Zero-CPU stream copy to MP4 segments
-		"-c:v", "copy",
-		"-f", "segment",
-		"-segment_time", strconv.Itoa(config.chunkSeconds),
-		"-segment_format", "mp4",
-		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
-		"-strftime", "1",
-		"-reset_timestamps", "1",
-		segmentPattern,
-
-		// OUTPUT 2: Low-latency RGBA preview (fps BEFORE scale!)
-		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
-		"-f", "rawvideo",
-		"-pix_fmt", "rgba",
-		"pipe:1",
-	)*/
+	/* v2 working with batter quality than v1
 	ffmpegCmd := exec.Command(
 		"ffmpeg",
 		"-y",
@@ -208,8 +179,35 @@ func NewCSIDualPipeline(
 		"-f", "rawvideo",
 		"-pix_fmt", "rgba",
 		"pipe:1",
-	)
+	)*/
 	
+	// 2. FFmpeg: Copies full quality to MP4 segments + smooth 15fps preview without nokey choppiness
+	ffmpegCmd := exec.Command(
+		"ffmpeg",
+		"-y",
+		"-fflags", "nobuffer",
+		"-flags", "low_delay",
+		"-f", "mpegts",
+		"-i", "pipe:0",
+
+		// OUTPUT 1: Full 30fps picamera2-grade MP4 segments
+		"-map", "0:v:0",
+		"-c:v", "copy",
+		"-f", "segment",
+		"-segment_time", strconv.Itoa(config.chunkSeconds),
+		"-segment_format", "mp4",
+		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
+		"-strftime", "1",
+		"-reset_timestamps", "1",
+		segmentPattern,
+
+		// OUTPUT 2: Smooth 15 FPS RGBA preview for Fyne
+		"-map", "0:v:0",
+		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
+		"-f", "rawvideo",
+		"-pix_fmt", "rgba",
+		"pipe:1",
+	)
 
 	// Wire rpicam-vid stdout -> FFmpeg stdin directly in OS kernel
 	ffmpegCmd.Stdin = rpicamOut
