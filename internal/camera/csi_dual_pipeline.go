@@ -61,6 +61,7 @@ func NewCSIDualPipeline(
 	)*/
 
 	//v2
+	/*
 	rpicamCmd := exec.Command(
 		"rpicam-vid",
 		"-t", "0",
@@ -71,6 +72,21 @@ func NewCSIDualPipeline(
 		"--profile", "high", //for quality
 		"--level", "4.2", //for quality
 		"--bitrate", "8000000", // 8 Mbps for crisp 1080p (increase to 15000000 for 2K/4K) | for quality
+		"--width", strconv.Itoa(config.recWidth),
+		"--height", strconv.Itoa(config.recHeight),
+		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
+		"--intra", strconv.FormatUint(uint64(config.fps), 10), // Keyframe every 1s
+		"-o", "-",
+	)*/
+
+	rpicamCmd := exec.Command(
+		"rpicam-vid",
+		"-t", "0",
+		"-n",
+		"--flush",
+		"--codec", "libav",
+		"--libav-format", "mpegts",
+		"--bitrate", strconv.FormatUint(uint64(8000000), 10), // e.g., 12000000 (12 Mbps)
 		"--width", strconv.Itoa(config.recWidth),
 		"--height", strconv.Itoa(config.recHeight),
 		"--framerate", strconv.FormatUint(uint64(config.fps), 10),
@@ -141,6 +157,7 @@ func NewCSIDualPipeline(
 
 	//v2
 	// 2. FFmpeg copies H.264 straight to disk (0% encoding CPU!) and decodes only for preview
+	/*
 	ffmpegCmd := exec.Command(
 		"ffmpeg",
 		"-y",
@@ -165,7 +182,32 @@ func NewCSIDualPipeline(
 		"-f", "rawvideo",
 		"-pix_fmt", "rgba",
 		"pipe:1",
+	)*/
+	ffmpegCmd := exec.Command(
+		"ffmpeg",
+		"-y",
+		"-f", "mpegts",
+		"-i", "pipe:0",
+
+		// OUTPUT 1: Clean, smooth MP4 segments (timestamps preserved!)
+		"-map", "0:v:0",
+		"-c:v", "copy",
+		"-f", "segment",
+		"-segment_time", strconv.Itoa(config.chunkSeconds),
+		"-segment_format", "mp4",
+		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
+		"-strftime", "1",
+		"-reset_timestamps", "1",
+		segmentPattern,
+
+		// OUTPUT 2: Smooth RGBA preview for Fyne
+		"-map", "0:v:0",
+		"-vf", fmt.Sprintf("fps=15,scale=%d:%d:flags=fast_bilinear", config.previewWidth, config.previewHeight),
+		"-f", "rawvideo",
+		"-pix_fmt", "rgba",
+		"pipe:1",
 	)
+	
 
 	// Wire rpicam-vid stdout -> FFmpeg stdin directly in OS kernel
 	ffmpegCmd.Stdin = rpicamOut
@@ -284,7 +326,10 @@ func (c *CSIDualPipeline) Stop() error {
 	// 2. Stop rpicam-vid immediately. Because rpicam-vid only outputs raw YUV420,
 	// killing it immediately closes its stdout pipe and sends a clean EOF to FFmpeg's stdin!
 	if rpicam != nil && rpicam.Process != nil {
-		_ = rpicam.Process.Kill()
+		//for v1
+		//_ = rpicam.Process.Kill()
+		//v2
+		_ = rpicam.Process.Signal(os.Interrupt)
 		_ = rpicam.Wait()
 	}
 
