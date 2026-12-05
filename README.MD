@@ -19,6 +19,15 @@ init:
     sudo apt install v4l-utils
     sudo apt install rpicam-apps
     sudo snap install goose
+
+    GStreamer (instead rpicam and ffmpeg):
+        sudo apt update && sudo apt install -y \
+        gstreamer1.0-tools \
+        gstreamer1.0-libcamera \
+        gstreamer1.0-plugins-base \
+        gstreamer1.0-plugins-good \
+        gstreamer1.0-plugins-bad \
+        gstreamer1.0-plugins-ugly
     
     go get github.com/pressly/goose/v3
         go install github.com/pressly/goose/v3/cmd/goose@latest

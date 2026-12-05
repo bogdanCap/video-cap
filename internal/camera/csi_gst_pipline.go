@@ -1,0 +1,195 @@
+package camera
+
+import (
+	"fmt"
+	"image"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	//"strconv"
+	"sync"
+	"time"
+)
+
+type CSIGstConfig struct {
+	OutputDir     string
+	RecWidth      int
+	RecHeight     int
+	FPS           uint32
+	BitrateKbps   int // e.g., 12000 for 12 Mbps high-quality 1080p
+	PreviewWidth  int
+	PreviewHeight int
+	PreviewFPS    int // e.g., 15 or 20
+	ChunkSeconds  int
+}
+
+type CSIGstPipeline struct {
+	gstCmd    *exec.Cmd
+	stdout    io.ReadCloser
+	outputDir string
+
+	previewW  int
+	previewH  int
+	frameSize int
+	bufPool   sync.Pool
+
+	mu sync.Mutex
+}
+
+func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
+	if err := os.MkdirAll(config.OutputDir, 0755); err != nil {
+		return nil, fmt.Errorf("create output dir: %w", err)
+	}
+
+	bitrate := config.BitrateKbps
+	if bitrate <= 0 {
+		bitrate = 12000 // 12 Mbps default -> crisp picamera2-grade quality
+	}
+
+	previewFPS := config.PreviewFPS
+	if previewFPS <= 0 {
+		previewFPS = 15
+	}
+
+	// Prefix each run with a startup timestamp so restarts never overwrite old segments
+	runPrefix := time.Now().Format("20060102_150405")
+	segmentLocation := filepath.Join(config.OutputDir, fmt.Sprintf("video_%s_%%04d.mp4", runPrefix))
+	maxSizeTimeNs := uint64(config.ChunkSeconds) * 1_000_000_000
+
+	// Build single GStreamer pipeline with hardware ISP dual-stream:
+	// - Stream 1: Full-resolution recording -> splitmuxsink (MP4 chunks)
+	// - Stream 2: Hardware-downscaled preview -> RGBA on stdout (fd=1)
+	args := []string{
+		"-e", // Crucial: forces EOS on SIGINT so the active MP4 file finalizes cleanly!
+		"-q", // Quiet stdout so only raw RGBA frames go to pipe:1
+		"libcamerasrc", "name=src",
+
+		// --- STREAM 1: High-Quality Recording ---
+		"src.", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.RecWidth, config.RecHeight, config.FPS), "!",
+		"queue", "max-size-buffers=4", "leaky=downstream", "!",
+		"x264enc",
+		"speed-preset=superfast",
+		"pass=qual",
+		"quantizer=18", // Constant quality CRF 18 (sharp, matches picamera2)
+		fmt.Sprintf("bitrate=%d", bitrate),
+		fmt.Sprintf("key-int-max=%d", config.FPS), // 1 keyframe/sec
+		"!",
+		"video/x-h264,profile=high", "!",
+		"h264parse", "!",
+		"splitmuxsink",
+		"location=" + segmentLocation,
+		fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),
+		"muxer-factory=mp4mux",
+		"muxer-properties=properties,fragment-duration=1000", // Crash-safe fragmented MP4
+
+		// --- STREAM 2: Hardware-Scaled Live Preview for Fyne ---
+		"src.", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.PreviewWidth, config.PreviewHeight, previewFPS), "!",
+		"queue", "max-size-buffers=2", "leaky=downstream", "!", // Drops stale preview frames automatically!
+		"videoconvert", "!",
+		"video/x-raw,format=RGBA", "!",
+		"fdsink", "fd=1", "sync=false",
+	}
+
+	gstCmd := exec.Command("gst-launch-1.0", args...)
+	gstCmd.Stderr = os.Stderr
+
+	gstOut, err := gstCmd.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("gstreamer stdout pipe: %w", err)
+	}
+
+	if err := gstCmd.Start(); err != nil {
+		_ = gstOut.Close()
+		return nil, fmt.Errorf("start gst-launch-1.0: %w", err)
+	}
+
+	frameSize := config.PreviewWidth * config.PreviewHeight * 4
+
+	return &CSIGstPipeline{
+		gstCmd:    gstCmd,
+		stdout:    gstOut,
+		outputDir: config.OutputDir,
+		previewW:  config.PreviewWidth,
+		previewH:  config.PreviewHeight,
+		frameSize: frameSize,
+		bufPool: sync.Pool{
+			New: func() any {
+				return make([]byte, frameSize)
+			},
+		},
+	}, nil
+}
+
+// Read returns one ready-to-render RGBA preview frame for Fyne.
+func (c *CSIGstPipeline) Read() (FrameProcessDTO, error) {
+	buf := c.bufPool.Get().([]byte)
+
+	if _, err := io.ReadFull(c.stdout, buf); err != nil {
+		c.bufPool.Put(buf)
+		return FrameProcessDTO{}, fmt.Errorf("read preview RGBA frame: %w", err)
+	}
+
+	img := &image.RGBA{
+		Pix:    buf,
+		Stride: c.previewW * 4,
+		Rect:   image.Rect(0, 0, c.previewW, c.previewH),
+	}
+
+	return FrameProcessDTO{
+		Image: img,
+	}, nil
+}
+
+// ReleaseFrame returns the pixel slice back to the pool after Fyne renders it.
+func (c *CSIGstPipeline) ReleaseFrame(img *image.RGBA) {
+	if img != nil && len(img.Pix) == c.frameSize {
+		c.bufPool.Put(img.Pix)
+	}
+}
+
+func (c *CSIGstPipeline) Stop() error {
+	c.mu.Lock()
+	gst := c.gstCmd
+	stdout := c.stdout
+	c.gstCmd = nil
+	c.stdout = nil
+	c.mu.Unlock()
+
+	// Drain stdout in background so GStreamer never blocks on pipe:1 during EOS flush
+	if stdout != nil {
+		go func() {
+			_, _ = io.Copy(io.Discard, stdout)
+			_ = stdout.Close()
+		}()
+	}
+
+	// Send SIGINT: because of "-e", GStreamer sends EOS through splitmuxsink
+	// and writes a valid MP4 trailer before exiting!
+	if gst != nil && gst.Process != nil {
+		_ = gst.Process.Signal(os.Interrupt)
+		_ = gst.Wait()
+	}
+
+	// Clean up any tiny stub MP4 files (< 10 KB)
+	entries, err := os.ReadDir(c.outputDir)
+	if err == nil {
+		for _, entry := range entries {
+			if entry.IsDir() || filepath.Ext(entry.Name()) != ".mp4" {
+				continue
+			}
+			info, err := entry.Info()
+			if err == nil && info.Size() < 10*1024 {
+				_ = os.Remove(filepath.Join(c.outputDir, entry.Name()))
+			}
+		}
+	}
+
+	return nil
+}
+
+func (c *CSIGstPipeline) Close() error {
+	return c.Stop()
+}
