@@ -114,6 +114,7 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 	// Build single GStreamer pipeline with hardware ISP dual-stream:
 	// - Stream 1: Full-resolution recording -> splitmuxsink (MP4 chunks)
 	// - Stream 2: Hardware-downscaled preview -> RGBA on stdout (fd=1)
+	/*
 	args := []string{
 		"-e", // Crucial: forces EOS on SIGINT so the active MP4 file finalizes cleanly!
 		"-q", // Quiet stdout so only raw RGBA frames go to pipe:1
@@ -144,6 +145,41 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		"queue", "max-size-buffers=2", "leaky=downstream", "!", // Drops stale preview frames automatically!
 		"videoconvert", "!",
 		"video/x-raw,format=RGBA", "!",
+		"fdsink", "fd=1", "sync=false",
+	}*/
+	args := []string{
+		"-e",
+		"-q",
+		"libcamerasrc", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.recWidth, config.recHeight, config.fps), "!",
+		"tee", "name=t",
+
+		// --- STREAM 1: High-Quality Recording ---
+		"t.", "!",
+		"queue", "max-size-buffers=4", "!",
+		"videoconvert", "!",
+		"video/x-raw,format=I420", "!",
+		"x264enc",
+		"speed-preset=superfast",
+		fmt.Sprintf("bitrate=%d", bitrate),
+		fmt.Sprintf("key-int-max=%d", config.fps),
+		"!",
+		"video/x-h264,profile=high", "!",
+		"h264parse", "!",
+		"splitmuxsink",
+		"location=" + segmentLocation,
+		fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),
+		"muxer-factory=mp4mux",
+		"muxer-properties=properties,fragment-duration=1000",
+
+		// --- STREAM 2: Low-Res Live Preview for Fyne ---
+		"t.", "!",
+		"queue", "max-size-buffers=2", "leaky=downstream", "!",
+		"videorate", "!",
+		fmt.Sprintf("video/x-raw,framerate=%d/1", previewFPS), "!",
+		"videoscale", "!",
+		"videoconvert", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,format=RGBA", config.previewWidth, config.previewHeight), "!",
 		"fdsink", "fd=1", "sync=false",
 	}
 
@@ -179,6 +215,7 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 
 // Read returns one ready-to-render RGBA preview frame for Fyne.
 func (c *CSIGstPipeline) Read() (FrameProcessDTO, error) {
+	/*
 	buf := c.bufPool.Get().([]byte)
 
 	if _, err := io.ReadFull(c.stdout, buf); err != nil {
@@ -194,6 +231,31 @@ func (c *CSIGstPipeline) Read() (FrameProcessDTO, error) {
 
 	return FrameProcessDTO{
 		Image: img,
+	}, nil*/
+
+	if c.frameSize <= 0 {
+		return FrameProcessDTO{}, fmt.Errorf("invalid preview size: %dx%d", c.previewW, c.previewH)
+	}
+
+	c.mu.Lock()
+	stdout := c.stdout
+	c.mu.Unlock()
+	if stdout == nil {
+		return FrameProcessDTO{}, io.EOF
+	}
+
+	buf := c.bufPool.Get().([]byte)
+	if _, err := io.ReadFull(stdout, buf); err != nil {
+		c.bufPool.Put(buf)
+		return FrameProcessDTO{}, fmt.Errorf("read preview RGBA frame: %w", err)
+	}
+
+	return FrameProcessDTO{
+		Image: &image.RGBA{
+			Pix:    buf,
+			Stride: c.previewW * 4,
+			Rect:   image.Rect(0, 0, c.previewW, c.previewH),
+		},
 	}, nil
 }
 
