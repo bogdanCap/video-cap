@@ -51,25 +51,23 @@ func (f *CameraStrategy) Create(
         //GStream
         return NewCSIGstPipeline(
             /*
-            OutputDir     string
-            RecWidth      int
-            RecHeight     int
-            FPS           uint32
-            BitrateKbps   int // e.g., 12000 for 12 Mbps high-quality 1080p
-            PreviewWidth  int
-            PreviewHeight int
-            PreviewFPS    int // e.g., 15 or 20
-            ChunkSeconds  int
+            
+        Scenario	         fps	bitrateKbps	speed-preset	Approx. size / min
+        Static / indoor      30	   6000	       superfast	     ~45 MB
+        General handheld      30	9000	    superfast	~68 MB
+        Fast motion / foliage   30	12000    	veryfast	~90 MB
+        Low light / high FPS 60	14000	       ultrafast	~105 MB
+
             */
             CSIGstConfig{
                 outputDir: "recordings",
                 recWidth: config.Width,
                 recHeight: config.Height,
                 fps: config.FPS,
-                bitrateKbps: 12000,
+                bitrateKbps: 9000,
                 previewWidth: config.PreviewWidth,
                 previewHeight: config.PreviewHeight,
-                previewFPS: 20,
+                previewFPS: 25,
                 chunkSeconds: config.ChunkSeconds,
             },
         )

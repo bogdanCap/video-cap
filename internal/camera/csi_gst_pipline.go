@@ -194,6 +194,30 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 
 	*/
 
+	/* this need if i need return 2 frame - originam and for preview
+
+			// --- STREAM 2: Low-Res Live Preview for Fyne (fd=1 / stdout) ---
+		"t.", "!",
+		"queue", "max-size-buffers=2", "leaky=downstream", "!",
+		"videorate", "!",
+		fmt.Sprintf("video/x-raw,framerate=%d/1", previewFPS), "!",
+		"videoscale", "!",
+		"videoconvert", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,format=RGBA", config.previewWidth, config.previewHeight), "!",
+		"fdsink", "fd=1", "sync=false",
+
+		// --- STREAM 3: Full-Res Original Frame for Go (fd=3 / ExtraFiles[0]) ---
+		"t.", "!",
+		"queue", "max-size-buffers=2", "leaky=downstream", "!",
+		"videorate", "!",
+		fmt.Sprintf("video/x-raw,framerate=%d/1", previewFPS), "!",
+		"videoconvert", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,format=RGBA", config.recWidth, config.recHeight), "!",
+		"fdsink", "fd=3", "sync=false",
+
+	
+	*/
+
 	//csi camera working piplne
 	args := []string{
 		"-e",
@@ -264,23 +288,32 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 
 // Read returns one ready-to-render RGBA preview frame for Fyne.
 func (c *CSIGstPipeline) Read() (FrameProcessDTO, error) {
-	/*
-	buf := c.bufPool.Get().([]byte)
+	/* this need if i need to return 2 frame - original and preview
 
-	if _, err := io.ReadFull(c.stdout, buf); err != nil {
-		c.bufPool.Put(buf)
+	prevBuf := c.bufPool.Get().([]byte)
+	if _, err := io.ReadFull(c.stdout, prevBuf); err != nil {
+		c.bufPool.Put(prevBuf)
 		return FrameProcessDTO{}, fmt.Errorf("read preview RGBA frame: %w", err)
 	}
 
-	img := &image.RGBA{
-		Pix:    buf,
-		Stride: c.previewW * 4,
-		Rect:   image.Rect(0, 0, c.previewW, c.previewH),
+	origBuf := c.origPool.Get().([]byte)
+	if _, err := io.ReadFull(c.origOut, origBuf); err != nil {
+		c.bufPool.Put(prevBuf)
+		c.origPool.Put(origBuf)
+		return FrameProcessDTO{}, fmt.Errorf("read original frame: %w", err)
 	}
 
 	return FrameProcessDTO{
-		Image: img,
-	}, nil*/
+		Image: &image.RGBA{
+			Pix:    prevBuf,
+			Stride: c.previewW * 4,
+			Rect:   image.Rect(0, 0, c.previewW, c.previewH),
+		},
+		Original: origBuf,
+	}, nil
+
+	*/
+
 
 	if c.frameSize <= 0 {
 		return FrameProcessDTO{}, fmt.Errorf("invalid preview size: %dx%d", c.previewW, c.previewH)
