@@ -10,6 +10,8 @@ import (
 	//"strconv"
 	"sync"
 	"time"
+	"log"
+	"bufio"
 )
 
 type CSIGstConfig struct {
@@ -147,6 +149,8 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		"video/x-raw,format=RGBA", "!",
 		"fdsink", "fd=1", "sync=false",
 	}*/
+
+	/*
 	args := []string{
 		"-e",
 		"-q",
@@ -181,10 +185,52 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		"videoconvert", "!",
 		fmt.Sprintf("video/x-raw,width=%d,height=%d,format=RGBA", config.previewWidth, config.previewHeight), "!",
 		"fdsink", "fd=1", "sync=false",
+	}*/
+
+	args := []string{
+		"-e",
+		"-q",
+		"libcamerasrc", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.recWidth, config.recHeight, config.fps), "!",
+		"tee", "name=t",
+
+		// --- STREAM 1: High-Quality Recording ---
+		"t.", "!",
+		"queue", "max-size-buffers=30", "!",
+		"videoconvert", "!",
+		"video/x-raw,format=I420", "!",
+		"x264enc",
+		"tune=zerolatency",
+		"speed-preset=ultrafast",
+		fmt.Sprintf("bitrate=%d", bitrate),
+		fmt.Sprintf("key-int-max=%d", config.fps),
+		"!",
+		"h264parse", "!",
+		"splitmuxsink",
+		"location=" + segmentLocation,
+		fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),
+
+		// --- STREAM 2: Low-Res Live Preview for Fyne ---
+		"t.", "!",
+		"queue", "max-size-buffers=2", "leaky=downstream", "!",
+		"videorate", "!",
+		fmt.Sprintf("video/x-raw,framerate=%d/1", previewFPS), "!",
+		"videoscale", "!",
+		"videoconvert", "!",
+		fmt.Sprintf("video/x-raw,width=%d,height=%d,format=RGBA", config.previewWidth, config.previewHeight), "!",
+		"fdsink", "fd=1", "sync=false",
 	}
+
 
 	gstCmd := exec.Command("gst-launch-1.0", args...)
 	gstCmd.Stderr = os.Stderr
+
+	//THIS IS ONLY FOR DEBUG
+	gstStderr, err := gstCmd.StderrPipe()
+
+	if err != nil {
+		return nil, fmt.Errorf("gstreamer stderr pipe: %w", err)
+	}
 
 	gstOut, err := gstCmd.StdoutPipe()
 	if err != nil {
@@ -195,6 +241,18 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		_ = gstOut.Close()
 		return nil, fmt.Errorf("start gst-launch-1.0: %w", err)
 	}
+
+	go func() {
+		//THIS IS ONLY FOR DEBUG
+		scanner := bufio.NewScanner(gstStderr)
+		scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
+		for scanner.Scan() {
+			log.Printf("[gst] %s", scanner.Text())
+		}
+		if err := scanner.Err(); err != nil {
+			log.Printf("[gst] stderr read error: %v", err)
+		}
+	}()
 
 	frameSize := config.previewWidth * config.previewHeight * 4
 
