@@ -135,7 +135,7 @@ func NewVideoControlService(
 	videoControlService.virtualCameraButton.Disable()
 
 	// start records by default
-	if cameraType == camera.CSIDualType {
+	if cameraType == camera.CSIDualType || cameraType == camera.GStreamType {
 		//click on start button automaticly in this case
 		videoControlService.start(cancelCtx)
 	}

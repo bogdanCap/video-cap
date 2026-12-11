@@ -16,7 +16,7 @@ type CSIDualConfig struct {
 	outputDir string
 	recWidth,
 	recHeight int
-	fps uint32
+	fps uint8
 	previewWidth,
 	previewHeight int
 	chunkSeconds int
