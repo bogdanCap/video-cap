@@ -264,11 +264,21 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		*/
 
 		// --- STREAM 1: High-Quality Recording ---
-		/*
 		"t.", "!",
 		"queue", "max-size-buffers=30", "!",
 		"videoconvert", "!",
-		"video/x-raw,format=I420", "!",
+		"video/x-raw,format=I420",
+		 "!",
+		 //clock
+		"clockoverlay",
+		"time-format=%Y-%m-%d %H:%M:%S",
+		"halignment=left",
+		"valignment=top",
+		"color=4294967040", // 0xFFFFFF00 -> opaque yellow
+		"shaded-background=true",
+		"font-desc=Sans, 10",
+		"!",
+
 		"x264enc",
 		"tune=zerolatency",
 		//ultrafast -> superfast -> veryfast
@@ -280,23 +290,8 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		"h264parse", "!",
 		"splitmuxsink",
 		"location=" + segmentLocation,
-		fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),*/
-		"t.", "!",
-		"queue", "max-size-buffers=60", "max-size-bytes=0", "max-size-time=0", "!",
-		"videoconvert", "!",
-		"video/x-raw,format=I420", "!",
-		"x264enc",
-		"speed-preset=veryfast",
-		"threads=4",
-		fmt.Sprintf("bitrate=%d", bitrate),
-		fmt.Sprintf("key-int-max=%d", config.fps),
-		"option-string=bframes=0:aq-mode=2",
-		"!",
-		"h264parse", "!",
-		"splitmuxsink",
-		"location=" + segmentLocation,
 		fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),
-
+		
 		// --- STREAM 2: Low-Res Live Preview for Fyne ---
 		"t.", "!",
 		"queue", "max-size-buffers=2", "leaky=downstream", "!",
