@@ -157,6 +157,7 @@ func main() {
 			ChunkSeconds: int(chunkDuration),
 			RecordDir: recordingDir,
 			PreviewFps: previewFps,
+			RecordBitrate: recordingBitrate,
 		},
 	)
 
