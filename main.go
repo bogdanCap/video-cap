@@ -45,10 +45,19 @@ const (
 	// Saved video configuration.
 	recordingWidth  = 1024//1640//1280//1280//1024//1024 //1920
 	recordingHeight = 720//1232//960//768//768//720 //1080
+	/*
+		Scenario	         fps	bitrateKbps	speed-preset	Approx. size / min
+        Static / indoor      30	   6000	       superfast	     ~45 MB
+        General handheld      30	9000	    superfast	~68 MB
+        Fast motion / foliage   30	12000    	veryfast	~90 MB
+        Low light / high FPS 60	14000	       ultrafast	~105 MB
+	*/
+	recordingBitrate = 9000
 
 	//4:3 (Standard / Camera sensor): 340 × 255
 	previewWidth = 340
 	previewHeight = 255
+	previewFps = 25
 
 	// Directory for MP4 files.
 	recordingDir = "recordings"
@@ -149,13 +158,14 @@ func main() {
 		camera.CameraConfig{
 			Type:        cameraType,
 			DevicePath:  cameraDevice,
-			Width:       recordingWidth,//cameraWidth,
-			Height:      recordingHeight,//cameraHeight,
+			Width:       recordingWidth,
+			Height:      recordingHeight,
 			FPS:         cameraFPS,
 			PreviewWidth: previewWidth,
 			PreviewHeight: previewHeight,
-
 			ChunkSeconds: int(chunkDuration),
+			RecordDir: recordingDir,
+			PreviewFps: previewFps,
 		},
 	)
 

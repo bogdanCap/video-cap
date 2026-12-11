@@ -37,7 +37,7 @@ type CSICamera struct {
 func NewCSICamera(
 	width int,
 	height int,
-	fps uint32,
+	fps uint8,
 ) (*CSICamera, error) {
 	if width%2 != 0 || height%2 != 0 {
 		return nil, fmt.Errorf("width and height must be even for YUV420")

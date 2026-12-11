@@ -16,11 +16,11 @@ type CSIGstConfig struct {
 	outputDir     string
 	recWidth      int
 	recHeight     int
-	fps           uint32
-	bitrateKbps   int // e.g., 12000 for 12 Mbps high-quality 1080p
+	fps           uint8
+	bitrateKbps   uint16 // e.g., 12000 for 12 Mbps high-quality 1080p
 	previewWidth  int
 	previewHeight int
-	previewFPS    int // e.g., 15 or 20
+	previewFPS    uint8 // e.g., 15 or 20
 	chunkSeconds  int
 }
 
@@ -226,7 +226,45 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		fmt.Sprintf("video/x-raw,width=%d,height=%d,framerate=%d/1", config.recWidth, config.recHeight, config.fps), "!",
 		"tee", "name=t",
 
+		/* batter quality  (for record pipline) - NEED TO TEST THIS
+		"t.", "!",
+		"queue", "max-size-buffers=60", "max-size-bytes=0", "max-size-time=0", "!",
+		"videoconvert", "!",
+		"video/x-raw,format=I420", "!",
+		"x264enc",
+		"speed-preset=veryfast",
+		"threads=4",
+		fmt.Sprintf("bitrate=%d", bitrate),
+		fmt.Sprintf("key-int-max=%d", config.fps),
+		"option-string=bframes=0:aq-mode=2",
+		"!",
+		"h264parse", "!",
+		"splitmuxsink",
+		"location=" + segmentLocation,
+		fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),
+		*/
+
+
+		/* this for clock on record video
+		"videoconvert", "!",
+		"video/x-raw,format=I420", "!",
+		"clockoverlay",
+		"time-format=%Y-%m-%d %H:%M:%S",
+		"halignment=left",
+		"valignment=top",
+		"color=4294967040", // 0xFFFFFF00 -> opaque yellow
+		"shaded-background=true",
+		"font-desc=Sans, 18",
+		"!",
+		"x264enc",
+		*/
+
+		/* rotate
+		   "videoflip", "video-direction=180", "!", // 90r, 180, 90l, horiz, vert
+		*/
+
 		// --- STREAM 1: High-Quality Recording ---
+		/*
 		"t.", "!",
 		"queue", "max-size-buffers=30", "!",
 		"videoconvert", "!",
@@ -238,6 +276,21 @@ func NewCSIGstPipeline(config CSIGstConfig) (*CSIGstPipeline, error) {
 		//8000–12000 for 1080p30, 4000–6000 for 720p30
 		fmt.Sprintf("bitrate=%d", bitrate),
 		fmt.Sprintf("key-int-max=%d", config.fps),
+		"!",
+		"h264parse", "!",
+		"splitmuxsink",
+		"location=" + segmentLocation,
+		fmt.Sprintf("max-size-time=%d", maxSizeTimeNs),*/
+		"t.", "!",
+		"queue", "max-size-buffers=60", "max-size-bytes=0", "max-size-time=0", "!",
+		"videoconvert", "!",
+		"video/x-raw,format=I420", "!",
+		"x264enc",
+		"speed-preset=veryfast",
+		"threads=4",
+		fmt.Sprintf("bitrate=%d", bitrate),
+		fmt.Sprintf("key-int-max=%d", config.fps),
+		"option-string=bframes=0:aq-mode=2",
 		"!",
 		"h264parse", "!",
 		"splitmuxsink",

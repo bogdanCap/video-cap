@@ -18,7 +18,7 @@ func NewV4LCamera(
 	devicePath string,
 	width int,
 	height int,
-	fps uint32,
+	fps uint8,
 ) (*V4LCamera, error) {
 	device, err := v4l.Open(devicePath)
 	if err != nil {

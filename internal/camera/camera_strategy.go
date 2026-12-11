@@ -9,12 +9,15 @@ type CameraConfig struct {
     DevicePath  string
     Width       int
     Height      int
-    FPS         uint32
+    FPS         uint8
 
     //this is only for csi_dual
     PreviewWidth,
 	PreviewHeight int
 	ChunkSeconds int
+    RecordDir string
+    PreviewFps uint8
+    RecordBitrate uint16
 }
 
 type CameraStrategy struct{}
@@ -36,7 +39,6 @@ func (f *CameraStrategy) Create(
             config.FPS,
         )
     case CSIDualType:
-        /*
         return NewCSIDualPipeline(
             CSIDualConfig{
                 outputDir: "recordings",
@@ -47,27 +49,19 @@ func (f *CameraStrategy) Create(
                 previewHeight: config.PreviewHeight,
                 chunkSeconds: config.ChunkSeconds,
             },
-        )*/
-        //GStream
+        )
+        
+    case GStreamType:
         return NewCSIGstPipeline(
-            /*
-            
-        Scenario	         fps	bitrateKbps	speed-preset	Approx. size / min
-        Static / indoor      30	   6000	       superfast	     ~45 MB
-        General handheld      30	9000	    superfast	~68 MB
-        Fast motion / foliage   30	12000    	veryfast	~90 MB
-        Low light / high FPS 60	14000	       ultrafast	~105 MB
-
-            */
             CSIGstConfig{
-                outputDir: "recordings",
+                outputDir: config.RecordDir,
                 recWidth: config.Width,
                 recHeight: config.Height,
                 fps: config.FPS,
-                bitrateKbps: 9000,
+                bitrateKbps: config.RecordBitrate,
                 previewWidth: config.PreviewWidth,
                 previewHeight: config.PreviewHeight,
-                previewFPS: 25,
+                previewFPS: config.PreviewFps,
                 chunkSeconds: config.ChunkSeconds,
             },
         )

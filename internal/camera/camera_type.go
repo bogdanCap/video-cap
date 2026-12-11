@@ -10,6 +10,7 @@ const (
 	USBType CameraType = iota + 1 // 1
 	CSIType                       // 2
 	CSIDualType                   // 3 (in this case csi camera record and preview pipline going on rpicam-vid level)
+	GStreamType                   // 4 (using dual pipline for recording and preview using GStream package)
 )
 
 // 3. Implement fmt.Stringer for readable string output
@@ -20,14 +21,16 @@ func (i CameraType) String() string {
 	case CSIType:
 		return "sci"
 	case CSIDualType:
-		return "sci-dual"
+		return "csi-dual"
+	case GStreamType:
+		return "gstream"	
 	default:
 		return "unknown"
 	}
 }
 
 func (t CameraType) IsValid() bool {
-	return t == USBType || t == CSIType || t == CSIDualType
+	return t == USBType || t == CSIType || t == CSIDualType || t == GStreamType
 }
 
 // ParseInterfaceType safely converts an int from config into InterfaceType
