@@ -139,7 +139,6 @@ func NewVideoControlService(
 		//click on start button automaticly in this case
 		videoControlService.start(cancelCtx)
 	}
-	//videoControlService.start(cancelCtx)
 
 	return videoControlService
 	
@@ -154,7 +153,7 @@ func (s *VideoControlService) start(calcelCtx context.Context) {
 
 	//TODO move to private method
 	// Start FFmpeg.
-	if !s.recorder.IsRunning() && s.cameraType != camera.CSIDualType {
+	if !s.recorder.IsRunning() && s.cameraType != camera.CSIDualType && s.cameraType != camera.CSIDualType {
 		//for csi_dual ffmpeg do not need
 		if err := s.recorder.Start(); err != nil {
 
